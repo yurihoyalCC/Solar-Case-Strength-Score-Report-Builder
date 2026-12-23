@@ -321,17 +321,18 @@ export const leadDb = {
         const { collection, getDocs, doc, getDoc } = await import('firebase/firestore');
         
         const appSnapshot = await getDocs(collection(db, 'applications'));
-        const leads: LeadApplication[] = [];
 
-        for (const docRef of appSnapshot.docs) {
+        const loadLead = async (docRef: typeof appSnapshot.docs[number]): Promise<LeadApplication> => {
           const appData = docRef.data();
           const id = docRef.id;
 
-          const surveySnap = await getDoc(doc(db, 'surveyAnswers', id));
-          const financialSnap = await getDoc(doc(db, 'financialSnapshots', id));
-          const scoreSnap = await getDoc(doc(db, 'scores', id));
-          
-          const notesSnap = await getDocs(collection(db, `applications/${id}/notes`));
+          // Request this lead's four detail records at the same time instead of one after another
+          const [surveySnap, financialSnap, scoreSnap, notesSnap] = await Promise.all([
+            getDoc(doc(db, 'surveyAnswers', id)),
+            getDoc(doc(db, 'financialSnapshots', id)),
+            getDoc(doc(db, 'scores', id)),
+            getDocs(collection(db, `applications/${id}/notes`))
+          ]);
           const notes: Array<{ text: string; createdAt: string }> = notesSnap.docs.map(n => ({
             text: n.data().text,
             createdAt: n.data().createdAt
@@ -393,14 +394,20 @@ export const leadDb = {
             concernTags: scoreData.concernTags || []
           };
 
-          leads.push({
+          return {
             id,
             inputs,
             score,
             status: appData.status || 'New',
             notes,
             createdAt: appData.createdAt || new Date().toISOString()
-          });
+          };
+        };
+
+        // Load leads in batches of 20 so a long list does not open hundreds of requests at once
+        const leads: LeadApplication[] = [];
+        for (let i = 0; i < appSnapshot.docs.length; i += 20) {
+          leads.push(...await Promise.all(appSnapshot.docs.slice(i, i + 20).map(loadLead)));
         }
         return leads.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       } catch (error) {

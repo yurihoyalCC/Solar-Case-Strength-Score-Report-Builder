@@ -21,6 +21,7 @@ export default function AdminDashboard() {
   const [leads, setLeads] = useState<LeadApplication[]>([]);
   const [filteredLeads, setFilteredLeads] = useState<LeadApplication[]>([]);
   const [selectedLead, setSelectedLead] = useState<LeadApplication | null>(null);
+  const [loading, setLoading] = useState(true);
   
   // Controls
   const [searchTerm, setSearchTerm] = useState('');
@@ -57,6 +58,8 @@ export default function AdminDashboard() {
       }
     } catch (error) {
       console.error('Failed to load leads:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -290,7 +293,7 @@ export default function AdminDashboard() {
 
             {filteredLeads.length === 0 && (
               <div className="p-8 text-center text-slate-500 text-xs">
-                No matching leads found.
+                {loading ? 'Loading leads...' : 'No matching leads found.'}
               </div>
             )}
           </div>
